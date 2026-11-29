@@ -475,6 +475,82 @@ func (x *BidEvent) GetPlacedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+type BatchPlaceBidsResponse struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	AcceptedCount    int32                  `protobuf:"varint,1,opt,name=accepted_count,json=acceptedCount,proto3" json:"accepted_count,omitempty"`
+	RejectedCount    int32                  `protobuf:"varint,2,opt,name=rejected_count,json=rejectedCount,proto3" json:"rejected_count,omitempty"`
+	FinalPriceCents  int64                  `protobuf:"varint,3,opt,name=final_price_cents,json=finalPriceCents,proto3" json:"final_price_cents,omitempty"`
+	HighestBidder    string                 `protobuf:"bytes,4,opt,name=highest_bidder,json=highestBidder,proto3" json:"highest_bidder,omitempty"`
+	RejectionReasons []string               `protobuf:"bytes,5,rep,name=rejection_reasons,json=rejectionReasons,proto3" json:"rejection_reasons,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *BatchPlaceBidsResponse) Reset() {
+	*x = BatchPlaceBidsResponse{}
+	mi := &file_auction_v1_auction_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BatchPlaceBidsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BatchPlaceBidsResponse) ProtoMessage() {}
+
+func (x *BatchPlaceBidsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_auction_v1_auction_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BatchPlaceBidsResponse.ProtoReflect.Descriptor instead.
+func (*BatchPlaceBidsResponse) Descriptor() ([]byte, []int) {
+	return file_auction_v1_auction_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *BatchPlaceBidsResponse) GetAcceptedCount() int32 {
+	if x != nil {
+		return x.AcceptedCount
+	}
+	return 0
+}
+
+func (x *BatchPlaceBidsResponse) GetRejectedCount() int32 {
+	if x != nil {
+		return x.RejectedCount
+	}
+	return 0
+}
+
+func (x *BatchPlaceBidsResponse) GetFinalPriceCents() int64 {
+	if x != nil {
+		return x.FinalPriceCents
+	}
+	return 0
+}
+
+func (x *BatchPlaceBidsResponse) GetHighestBidder() string {
+	if x != nil {
+		return x.HighestBidder
+	}
+	return ""
+}
+
+func (x *BatchPlaceBidsResponse) GetRejectionReasons() []string {
+	if x != nil {
+		return x.RejectionReasons
+	}
+	return nil
+}
+
 var File_auction_v1_auction_proto protoreflect.FileDescriptor
 
 const file_auction_v1_auction_proto_rawDesc = "" +
@@ -509,15 +585,23 @@ const file_auction_v1_auction_proto_rawDesc = "" +
 	"auction_id\x18\x01 \x01(\tR\tauctionId\x12\x1b\n" +
 	"\tbidder_id\x18\x02 \x01(\tR\bbidderId\x12!\n" +
 	"\famount_cents\x18\x03 \x01(\x03R\vamountCents\x127\n" +
-	"\tplaced_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bplacedAt*c\n" +
+	"\tplaced_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\bplacedAt\"\xe6\x01\n" +
+	"\x16BatchPlaceBidsResponse\x12%\n" +
+	"\x0eaccepted_count\x18\x01 \x01(\x05R\racceptedCount\x12%\n" +
+	"\x0erejected_count\x18\x02 \x01(\x05R\rrejectedCount\x12*\n" +
+	"\x11final_price_cents\x18\x03 \x01(\x03R\x0ffinalPriceCents\x12%\n" +
+	"\x0ehighest_bidder\x18\x04 \x01(\tR\rhighestBidder\x12+\n" +
+	"\x11rejection_reasons\x18\x05 \x03(\tR\x10rejectionReasons*c\n" +
 	"\rAuctionStatus\x12\x1e\n" +
 	"\x1aAUCTION_STATUS_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13AUCTION_STATUS_OPEN\x10\x01\x12\x19\n" +
-	"\x15AUCTION_STATUS_CLOSED\x10\x022\xf6\x01\n" +
+	"\x15AUCTION_STATUS_CLOSED\x10\x022\x94\x03\n" +
 	"\x0eAuctionService\x12T\n" +
 	"\rCreateAuction\x12 .auction.v1.CreateAuctionRequest\x1a!.auction.v1.CreateAuctionResponse\x12E\n" +
 	"\bPlaceBid\x12\x1b.auction.v1.PlaceBidRequest\x1a\x1c.auction.v1.PlaceBidResponse\x12G\n" +
-	"\fWatchAuction\x12\x1f.auction.v1.WatchAuctionRequest\x1a\x14.auction.v1.BidEvent0\x01B*Z(auction-grpc/gen/go/auction/v1;auctionv1b\x06proto3"
+	"\fWatchAuction\x12\x1f.auction.v1.WatchAuctionRequest\x1a\x14.auction.v1.BidEvent0\x01\x12S\n" +
+	"\x0eBatchPlaceBids\x12\x1b.auction.v1.PlaceBidRequest\x1a\".auction.v1.BatchPlaceBidsResponse(\x01\x12G\n" +
+	"\x0eBiddingSession\x12\x1b.auction.v1.PlaceBidRequest\x1a\x14.auction.v1.BidEvent(\x010\x01B*Z(auction-grpc/gen/go/auction/v1;auctionv1b\x06proto3"
 
 var (
 	file_auction_v1_auction_proto_rawDescOnce sync.Once
@@ -532,35 +616,40 @@ func file_auction_v1_auction_proto_rawDescGZIP() []byte {
 }
 
 var file_auction_v1_auction_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_auction_v1_auction_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_auction_v1_auction_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_auction_v1_auction_proto_goTypes = []any{
-	(AuctionStatus)(0),            // 0: auction.v1.AuctionStatus
-	(*Auction)(nil),               // 1: auction.v1.Auction
-	(*CreateAuctionRequest)(nil),  // 2: auction.v1.CreateAuctionRequest
-	(*CreateAuctionResponse)(nil), // 3: auction.v1.CreateAuctionResponse
-	(*PlaceBidRequest)(nil),       // 4: auction.v1.PlaceBidRequest
-	(*PlaceBidResponse)(nil),      // 5: auction.v1.PlaceBidResponse
-	(*WatchAuctionRequest)(nil),   // 6: auction.v1.WatchAuctionRequest
-	(*BidEvent)(nil),              // 7: auction.v1.BidEvent
-	(*timestamppb.Timestamp)(nil), // 8: google.protobuf.Timestamp
+	(AuctionStatus)(0),             // 0: auction.v1.AuctionStatus
+	(*Auction)(nil),                // 1: auction.v1.Auction
+	(*CreateAuctionRequest)(nil),   // 2: auction.v1.CreateAuctionRequest
+	(*CreateAuctionResponse)(nil),  // 3: auction.v1.CreateAuctionResponse
+	(*PlaceBidRequest)(nil),        // 4: auction.v1.PlaceBidRequest
+	(*PlaceBidResponse)(nil),       // 5: auction.v1.PlaceBidResponse
+	(*WatchAuctionRequest)(nil),    // 6: auction.v1.WatchAuctionRequest
+	(*BidEvent)(nil),               // 7: auction.v1.BidEvent
+	(*BatchPlaceBidsResponse)(nil), // 8: auction.v1.BatchPlaceBidsResponse
+	(*timestamppb.Timestamp)(nil),  // 9: google.protobuf.Timestamp
 }
 var file_auction_v1_auction_proto_depIdxs = []int32{
-	0, // 0: auction.v1.Auction.status:type_name -> auction.v1.AuctionStatus
-	8, // 1: auction.v1.Auction.ends_at:type_name -> google.protobuf.Timestamp
-	1, // 2: auction.v1.CreateAuctionResponse.auction:type_name -> auction.v1.Auction
-	1, // 3: auction.v1.PlaceBidResponse.auction:type_name -> auction.v1.Auction
-	8, // 4: auction.v1.BidEvent.placed_at:type_name -> google.protobuf.Timestamp
-	2, // 5: auction.v1.AuctionService.CreateAuction:input_type -> auction.v1.CreateAuctionRequest
-	4, // 6: auction.v1.AuctionService.PlaceBid:input_type -> auction.v1.PlaceBidRequest
-	6, // 7: auction.v1.AuctionService.WatchAuction:input_type -> auction.v1.WatchAuctionRequest
-	3, // 8: auction.v1.AuctionService.CreateAuction:output_type -> auction.v1.CreateAuctionResponse
-	5, // 9: auction.v1.AuctionService.PlaceBid:output_type -> auction.v1.PlaceBidResponse
-	7, // 10: auction.v1.AuctionService.WatchAuction:output_type -> auction.v1.BidEvent
-	8, // [8:11] is the sub-list for method output_type
-	5, // [5:8] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	0,  // 0: auction.v1.Auction.status:type_name -> auction.v1.AuctionStatus
+	9,  // 1: auction.v1.Auction.ends_at:type_name -> google.protobuf.Timestamp
+	1,  // 2: auction.v1.CreateAuctionResponse.auction:type_name -> auction.v1.Auction
+	1,  // 3: auction.v1.PlaceBidResponse.auction:type_name -> auction.v1.Auction
+	9,  // 4: auction.v1.BidEvent.placed_at:type_name -> google.protobuf.Timestamp
+	2,  // 5: auction.v1.AuctionService.CreateAuction:input_type -> auction.v1.CreateAuctionRequest
+	4,  // 6: auction.v1.AuctionService.PlaceBid:input_type -> auction.v1.PlaceBidRequest
+	6,  // 7: auction.v1.AuctionService.WatchAuction:input_type -> auction.v1.WatchAuctionRequest
+	4,  // 8: auction.v1.AuctionService.BatchPlaceBids:input_type -> auction.v1.PlaceBidRequest
+	4,  // 9: auction.v1.AuctionService.BiddingSession:input_type -> auction.v1.PlaceBidRequest
+	3,  // 10: auction.v1.AuctionService.CreateAuction:output_type -> auction.v1.CreateAuctionResponse
+	5,  // 11: auction.v1.AuctionService.PlaceBid:output_type -> auction.v1.PlaceBidResponse
+	7,  // 12: auction.v1.AuctionService.WatchAuction:output_type -> auction.v1.BidEvent
+	8,  // 13: auction.v1.AuctionService.BatchPlaceBids:output_type -> auction.v1.BatchPlaceBidsResponse
+	7,  // 14: auction.v1.AuctionService.BiddingSession:output_type -> auction.v1.BidEvent
+	10, // [10:15] is the sub-list for method output_type
+	5,  // [5:10] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_auction_v1_auction_proto_init() }
@@ -574,7 +663,7 @@ func file_auction_v1_auction_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_auction_v1_auction_proto_rawDesc), len(file_auction_v1_auction_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

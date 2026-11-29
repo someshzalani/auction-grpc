@@ -13,6 +13,12 @@ service AuctionService {
 
   // Server-Streaming RPC: live feed of accepted bids
   rpc WatchAuction(WatchAuctionRequest) returns (stream BidEvent);
+
+  // Client-Streaming RPC: stream a batch of bids and receive a summary
+  rpc BatchPlaceBids(stream PlaceBidRequest) returns (BatchPlaceBidsResponse);
+
+  // Bidirectional-Streaming RPC: interactive live bidding session
+  rpc BiddingSession(stream PlaceBidRequest) returns (stream BidEvent);
 }
 
 enum AuctionStatus {
@@ -59,4 +65,12 @@ message BidEvent {
   string bidder_id = 2;
   int64 amount_cents = 3;
   google.protobuf.Timestamp placed_at = 4;
+}
+
+message BatchPlaceBidsResponse {
+  int32 accepted_count = 1;
+  int32 rejected_count = 2;
+  int64 final_price_cents = 3;
+  string highest_bidder = 4;
+  repeated string rejection_reasons = 5;
 }

@@ -19,9 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AuctionService_CreateAuction_FullMethodName = "/auction.v1.AuctionService/CreateAuction"
-	AuctionService_PlaceBid_FullMethodName      = "/auction.v1.AuctionService/PlaceBid"
-	AuctionService_WatchAuction_FullMethodName  = "/auction.v1.AuctionService/WatchAuction"
+	AuctionService_CreateAuction_FullMethodName  = "/auction.v1.AuctionService/CreateAuction"
+	AuctionService_PlaceBid_FullMethodName       = "/auction.v1.AuctionService/PlaceBid"
+	AuctionService_WatchAuction_FullMethodName   = "/auction.v1.AuctionService/WatchAuction"
+	AuctionService_BatchPlaceBids_FullMethodName = "/auction.v1.AuctionService/BatchPlaceBids"
+	AuctionService_BiddingSession_FullMethodName = "/auction.v1.AuctionService/BiddingSession"
 )
 
 // AuctionServiceClient is the client API for AuctionService service.
@@ -33,6 +35,10 @@ type AuctionServiceClient interface {
 	PlaceBid(ctx context.Context, in *PlaceBidRequest, opts ...grpc.CallOption) (*PlaceBidResponse, error)
 	// Server-Streaming RPC: live feed of accepted bids
 	WatchAuction(ctx context.Context, in *WatchAuctionRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[BidEvent], error)
+	// Client-Streaming RPC: stream a batch of bids and receive a summary
+	BatchPlaceBids(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[PlaceBidRequest, BatchPlaceBidsResponse], error)
+	// Bidirectional-Streaming RPC: interactive live bidding session
+	BiddingSession(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[PlaceBidRequest, BidEvent], error)
 }
 
 type auctionServiceClient struct {
@@ -82,6 +88,32 @@ func (c *auctionServiceClient) WatchAuction(ctx context.Context, in *WatchAuctio
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AuctionService_WatchAuctionClient = grpc.ServerStreamingClient[BidEvent]
 
+func (c *auctionServiceClient) BatchPlaceBids(ctx context.Context, opts ...grpc.CallOption) (grpc.ClientStreamingClient[PlaceBidRequest, BatchPlaceBidsResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AuctionService_ServiceDesc.Streams[1], AuctionService_BatchPlaceBids_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[PlaceBidRequest, BatchPlaceBidsResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AuctionService_BatchPlaceBidsClient = grpc.ClientStreamingClient[PlaceBidRequest, BatchPlaceBidsResponse]
+
+func (c *auctionServiceClient) BiddingSession(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[PlaceBidRequest, BidEvent], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &AuctionService_ServiceDesc.Streams[2], AuctionService_BiddingSession_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[PlaceBidRequest, BidEvent]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AuctionService_BiddingSessionClient = grpc.BidiStreamingClient[PlaceBidRequest, BidEvent]
+
 // AuctionServiceServer is the server API for AuctionService service.
 // All implementations must embed UnimplementedAuctionServiceServer
 // for forward compatibility.
@@ -91,6 +123,10 @@ type AuctionServiceServer interface {
 	PlaceBid(context.Context, *PlaceBidRequest) (*PlaceBidResponse, error)
 	// Server-Streaming RPC: live feed of accepted bids
 	WatchAuction(*WatchAuctionRequest, grpc.ServerStreamingServer[BidEvent]) error
+	// Client-Streaming RPC: stream a batch of bids and receive a summary
+	BatchPlaceBids(grpc.ClientStreamingServer[PlaceBidRequest, BatchPlaceBidsResponse]) error
+	// Bidirectional-Streaming RPC: interactive live bidding session
+	BiddingSession(grpc.BidiStreamingServer[PlaceBidRequest, BidEvent]) error
 	mustEmbedUnimplementedAuctionServiceServer()
 }
 
@@ -109,6 +145,12 @@ func (UnimplementedAuctionServiceServer) PlaceBid(context.Context, *PlaceBidRequ
 }
 func (UnimplementedAuctionServiceServer) WatchAuction(*WatchAuctionRequest, grpc.ServerStreamingServer[BidEvent]) error {
 	return status.Error(codes.Unimplemented, "method WatchAuction not implemented")
+}
+func (UnimplementedAuctionServiceServer) BatchPlaceBids(grpc.ClientStreamingServer[PlaceBidRequest, BatchPlaceBidsResponse]) error {
+	return status.Error(codes.Unimplemented, "method BatchPlaceBids not implemented")
+}
+func (UnimplementedAuctionServiceServer) BiddingSession(grpc.BidiStreamingServer[PlaceBidRequest, BidEvent]) error {
+	return status.Error(codes.Unimplemented, "method BiddingSession not implemented")
 }
 func (UnimplementedAuctionServiceServer) mustEmbedUnimplementedAuctionServiceServer() {}
 func (UnimplementedAuctionServiceServer) testEmbeddedByValue()                        {}
@@ -178,6 +220,20 @@ func _AuctionService_WatchAuction_Handler(srv interface{}, stream grpc.ServerStr
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type AuctionService_WatchAuctionServer = grpc.ServerStreamingServer[BidEvent]
 
+func _AuctionService_BatchPlaceBids_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(AuctionServiceServer).BatchPlaceBids(&grpc.GenericServerStream[PlaceBidRequest, BatchPlaceBidsResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AuctionService_BatchPlaceBidsServer = grpc.ClientStreamingServer[PlaceBidRequest, BatchPlaceBidsResponse]
+
+func _AuctionService_BiddingSession_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(AuctionServiceServer).BiddingSession(&grpc.GenericServerStream[PlaceBidRequest, BidEvent]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type AuctionService_BiddingSessionServer = grpc.BidiStreamingServer[PlaceBidRequest, BidEvent]
+
 // AuctionService_ServiceDesc is the grpc.ServiceDesc for AuctionService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -199,6 +255,17 @@ var AuctionService_ServiceDesc = grpc.ServiceDesc{
 			StreamName:    "WatchAuction",
 			Handler:       _AuctionService_WatchAuction_Handler,
 			ServerStreams: true,
+		},
+		{
+			StreamName:    "BatchPlaceBids",
+			Handler:       _AuctionService_BatchPlaceBids_Handler,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "BiddingSession",
+			Handler:       _AuctionService_BiddingSession_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
 		},
 	},
 	Metadata: "auction/v1/auction.proto",

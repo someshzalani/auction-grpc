@@ -2,13 +2,16 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"sync"
 	"time"
 
 	pb "auction-grpc/gen/go/auction/v1"
+	"auction-grpc/internal/interceptor"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -34,6 +37,53 @@ func newAuctionServer() *auctionServer {
 	return &auctionServer{
 		auctions: make(map[string]*auctionRecord),
 	}
+}
+
+func (s *auctionServer) tryApplyBid(req *pb.PlaceBidRequest) (*pb.Auction, *pb.BidEvent, error) {
+	if req.GetAuctionId() == "" || req.GetBidderId() == "" {
+		return nil, nil, status.Error(codes.InvalidArgument, "auction_id and bidder_id are required")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	rec, exists := s.auctions[req.GetAuctionId()]
+	if !exists {
+		return nil, nil, status.Errorf(codes.NotFound, "auction %q not found", req.GetAuctionId())
+	}
+
+	if time.Now().After(rec.data.GetEndsAt().AsTime()) {
+		rec.data.Status = pb.AuctionStatus_AUCTION_STATUS_CLOSED
+		return nil, nil, status.Error(codes.FailedPrecondition, "auction has already ended")
+	}
+
+	if req.GetAmountCents() <= rec.data.GetCurrentPriceCents() {
+		return nil, nil, status.Errorf(
+			codes.FailedPrecondition,
+			"bid %d must be higher than current price %d",
+			req.GetAmountCents(),
+			rec.data.GetCurrentPriceCents(),
+		)
+	}
+
+	rec.data.CurrentPriceCents = req.GetAmountCents()
+	rec.data.HighestBidder = req.GetBidderId()
+
+	event := &pb.BidEvent{
+		AuctionId:   rec.data.GetId(),
+		BidderId:    req.GetBidderId(),
+		AmountCents: req.GetAmountCents(),
+		PlacedAt:    timestamppb.Now(),
+	}
+
+	for ch := range rec.subscribers {
+		select {
+		case ch <- event:
+		default:
+		}
+	}
+
+	return rec.data, event, nil
 }
 
 func (s *auctionServer) CreateAuction(ctx context.Context, req *pb.CreateAuctionRequest) (*pb.CreateAuctionResponse, error) {
@@ -66,64 +116,21 @@ func (s *auctionServer) CreateAuction(ctx context.Context, req *pb.CreateAuction
 		subscribers: make(map[chan *pb.BidEvent]struct{}),
 	}
 
-	log.Printf("Created auction %s (%s) starting at %d cents", id, auction.ItemName, auction.CurrentPriceCents)
 	return &pb.CreateAuctionResponse{Auction: auction}, nil
 }
 
 func (s *auctionServer) PlaceBid(ctx context.Context, req *pb.PlaceBidRequest) (*pb.PlaceBidResponse, error) {
-	// Read incoming metadata (e.g., request-id) to practice gRPC headers
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
 		if reqIDs := md.Get("x-request-id"); len(reqIDs) > 0 {
 			log.Printf("PlaceBid x-request-id=%s", reqIDs[0])
 		}
 	}
 
-	if req.GetAuctionId() == "" || req.GetBidderId() == "" {
-		return nil, status.Error(codes.InvalidArgument, "auction_id and bidder_id are required")
+	updated, _, err := s.tryApplyBid(req)
+	if err != nil {
+		return nil, err
 	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	rec, exists := s.auctions[req.GetAuctionId()]
-	if !exists {
-		return nil, status.Errorf(codes.NotFound, "auction %q not found", req.GetAuctionId())
-	}
-
-	if time.Now().After(rec.data.GetEndsAt().AsTime()) {
-		rec.data.Status = pb.AuctionStatus_AUCTION_STATUS_CLOSED
-		return nil, status.Error(codes.FailedPrecondition, "auction has already ended")
-	}
-
-	if req.GetAmountCents() <= rec.data.GetCurrentPriceCents() {
-		return nil, status.Errorf(
-			codes.FailedPrecondition,
-			"bid %d must be higher than current price %d",
-			req.GetAmountCents(),
-			rec.data.GetCurrentPriceCents(),
-		)
-	}
-
-	rec.data.CurrentPriceCents = req.GetAmountCents()
-	rec.data.HighestBidder = req.GetBidderId()
-
-	event := &pb.BidEvent{
-		AuctionId:   rec.data.GetId(),
-		BidderId:    req.GetBidderId(),
-		AmountCents: req.GetAmountCents(),
-		PlacedAt:    timestamppb.Now(),
-	}
-
-	// Non-blocking broadcast to live watchers
-	for ch := range rec.subscribers {
-		select {
-		case ch <- event:
-		default:
-			// Slow consumer dropped; interview talking point on backpressure
-		}
-	}
-
-	return &pb.PlaceBidResponse{Auction: rec.data}, nil
+	return &pb.PlaceBidResponse{Auction: updated}, nil
 }
 
 func (s *auctionServer) WatchAuction(req *pb.WatchAuctionRequest, stream grpc.ServerStreamingServer[pb.BidEvent]) error {
@@ -143,7 +150,6 @@ func (s *auctionServer) WatchAuction(req *pb.WatchAuctionRequest, stream grpc.Se
 		delete(rec.subscribers, ch)
 		close(ch)
 		s.mu.Unlock()
-		log.Printf("Watcher disconnected from %s", req.GetAuctionId())
 	}()
 
 	ctx := stream.Context()
@@ -159,16 +165,147 @@ func (s *auctionServer) WatchAuction(req *pb.WatchAuctionRequest, stream grpc.Se
 	}
 }
 
+func (s *auctionServer) BatchPlaceBids(stream grpc.ClientStreamingServer[pb.PlaceBidRequest, pb.BatchPlaceBidsResponse]) error {
+	var accepted, rejected int32
+	var reasons []string
+	var lastAuctionID string
+
+	for {
+		req, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+
+		lastAuctionID = req.GetAuctionId()
+		if _, _, bidErr := s.tryApplyBid(req); bidErr != nil {
+			rejected++
+			reasons = append(reasons, fmt.Sprintf("%s (%d): %v", req.GetBidderId(), req.GetAmountCents(), bidErr))
+			continue
+		}
+		accepted++
+	}
+
+	var finalPrice int64
+	var highestBidder string
+	if lastAuctionID != "" {
+		s.mu.RLock()
+		if rec, ok := s.auctions[lastAuctionID]; ok {
+			finalPrice = rec.data.GetCurrentPriceCents()
+			highestBidder = rec.data.GetHighestBidder()
+		}
+		s.mu.RUnlock()
+	}
+
+	return stream.SendAndClose(&pb.BatchPlaceBidsResponse{
+		AcceptedCount:    accepted,
+		RejectedCount:    rejected,
+		FinalPriceCents:  finalPrice,
+		HighestBidder:    highestBidder,
+		RejectionReasons: reasons,
+	})
+}
+
+func (s *auctionServer) BiddingSession(stream grpc.BidiStreamingServer[pb.PlaceBidRequest, pb.BidEvent]) error {
+	ctx := stream.Context()
+	sendMu := &sync.Mutex{}
+
+	// Subscribe to a watched auction if the first bid arrives with an auction_id
+	var subscribedAuctionID string
+	var subCh chan *pb.BidEvent
+	var subOnce sync.Once
+	var wg sync.WaitGroup
+
+	subscribe := func(auctionID string) {
+		subOnce.Do(func() {
+			s.mu.Lock()
+			rec, exists := s.auctions[auctionID]
+			if exists {
+				subscribedAuctionID = auctionID
+				subCh = make(chan *pb.BidEvent, 16)
+				rec.subscribers[subCh] = struct{}{}
+			}
+			s.mu.Unlock()
+
+			if subCh != nil {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for {
+						select {
+						case <-ctx.Done():
+							return
+						case ev, ok := <-subCh:
+							if !ok {
+								return
+							}
+							sendMu.Lock()
+							sendErr := stream.Send(ev)
+							sendMu.Unlock()
+							if sendErr != nil {
+								return
+							}
+						}
+					}
+				}()
+			}
+		})
+	}
+
+	defer func() {
+		if subscribedAuctionID != "" && subCh != nil {
+			s.mu.Lock()
+			if rec, ok := s.auctions[subscribedAuctionID]; ok {
+				delete(rec.subscribers, subCh)
+			}
+			close(subCh)
+			s.mu.Unlock()
+		}
+		wg.Wait()
+	}()
+
+	for {
+		req, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+
+		subscribe(req.GetAuctionId())
+
+		_, event, bidErr := s.tryApplyBid(req)
+		if bidErr != nil {
+			// Send back a status error on the stream or log; here we return if fatal, or continue on business rejection
+			if status.Code(bidErr) == codes.NotFound || status.Code(bidErr) == codes.InvalidArgument {
+				return bidErr
+			}
+			continue
+		}
+
+		sendMu.Lock()
+		sendErr := stream.Send(event)
+		sendMu.Unlock()
+		if sendErr != nil {
+			return sendErr
+		}
+	}
+}
+
 func main() {
 	lis, err := net.Listen("tcp", ":50051")
 	if err != nil {
 		log.Fatalf("failed to listen: %v", err)
 	}
 
-	grpcServer := grpc.NewServer()
+	grpcServer := grpc.NewServer(
+		grpc.UnaryInterceptor(interceptor.UnaryLoggingAndRecovery()),
+		grpc.StreamInterceptor(interceptor.StreamLoggingAndRecovery()),
+	)
 	pb.RegisterAuctionServiceServer(grpcServer, newAuctionServer())
-
-	// Enable server reflection for grpcurl / Postman debugging
 	reflection.Register(grpcServer)
 
 	log.Println("gRPC server listening on :50051")
