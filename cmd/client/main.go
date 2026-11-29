@@ -2,16 +2,19 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"log"
+	"os"
 	"sync"
 	"time"
 
 	pb "auction-grpc/gen/go/auction/v1"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
@@ -21,7 +24,38 @@ func authedCtx(parent context.Context) context.Context {
 }
 
 func main() {
-	conn, err := grpc.NewClient("localhost:50051", grpc.WithTransportCredentials(insecure.NewCredentials()))
+	certPool := x509.NewCertPool()
+	caPEM, err := os.ReadFile("certs/server.crt")
+	if err != nil {
+		log.Fatalf("failed to read server cert: %v", err)
+	}
+	if !certPool.AppendCertsFromPEM(caPEM) {
+		log.Fatalf("failed to append server cert to pool")
+	}
+	creds := credentials.NewTLS(&tls.Config{
+		RootCAs:    certPool,
+		ServerName: "localhost",
+	})
+
+	retryPolicy := `{
+		"methodConfig": [{
+			"name": [{"service": "auction.v1.AuctionService"}],
+			"waitForReady": true,
+			"retryPolicy": {
+				"maxAttempts": 3,
+				"initialBackoff": "0.1s",
+				"maxBackoff": "1s",
+				"backoffMultiplier": 2,
+				"retryableStatusCodes": ["UNAVAILABLE"]
+			}
+		}]
+	}`
+
+	conn, err := grpc.NewClient(
+		"localhost:50051",
+		grpc.WithTransportCredentials(creds),
+		grpc.WithDefaultServiceConfig(retryPolicy),
+	)
 	if err != nil {
 		log.Fatalf("failed to create client: %v", err)
 	}
