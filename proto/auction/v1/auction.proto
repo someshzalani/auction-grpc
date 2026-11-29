@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package auction.v1;
+
+option go_package = "auction-grpc/gen/go/auction/v1;auctionv1";
+
+import "google/protobuf/timestamp.proto";
+
+service AuctionService {
+  // Unary RPCs
+  rpc CreateAuction(CreateAuctionRequest) returns (CreateAuctionResponse);
+  rpc PlaceBid(PlaceBidRequest) returns (PlaceBidResponse);
+
+  // Server-Streaming RPC: live feed of accepted bids
+  rpc WatchAuction(WatchAuctionRequest) returns (stream BidEvent);
+}
+
+enum AuctionStatus {
+  AUCTION_STATUS_UNSPECIFIED = 0;
+  AUCTION_STATUS_OPEN = 1;
+  AUCTION_STATUS_CLOSED = 2;
+}
+
+message Auction {
+  string id = 1;
+  string item_name = 2;
+  int64 current_price_cents = 3;
+  string highest_bidder = 4;
+  AuctionStatus status = 5;
+  google.protobuf.Timestamp ends_at = 6;
+}
+
+message CreateAuctionRequest {
+  string item_name = 1;
+  int64 starting_price_cents = 2;
+  int32 duration_seconds = 3;
+}
+
+message CreateAuctionResponse {
+  Auction auction = 1;
+}
+
+message PlaceBidRequest {
+  string auction_id = 1;
+  string bidder_id = 2;
+  int64 amount_cents = 3;
+}
+
+message PlaceBidResponse {
+  Auction auction = 1;
+}
+
+message WatchAuctionRequest {
+  string auction_id = 1;
+}
+
+message BidEvent {
+  string auction_id = 1;
+  string bidder_id = 2;
+  int64 amount_cents = 3;
+  google.protobuf.Timestamp placed_at = 4;
+}
